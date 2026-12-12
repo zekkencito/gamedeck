@@ -37,6 +37,40 @@ IGNORED_CLASSES = {
     "youtube-music-desktop-app", "com.github.th-ch.youtube-music", "feishin", "supersonic", "plexamp"
 }
 
+EDITION_SUFFIX_RE = re.compile(
+    r"\s*(?:[-:]\s*)?\b(?:remake|remastered|hd|definitive edition|complete edition|enhanced edition|director'?s cut|goty|game of the year(?: edition)?)\b\s*$",
+    re.IGNORECASE,
+)
+
+def get_lutris_game_hints(pid):
+    """Walk up parent PIDs via /proc to detect Lutris slug or wrapper game name."""
+    slugs = set()
+    names = set()
+    if not pid or pid <= 1:
+        return slugs, names
+    cur = int(pid)
+    for _ in range(10):
+        try:
+            with open(f"/proc/{cur}/cmdline", "rb") as f:
+                args = [a.decode("utf-8", errors="ignore") for a in f.read().split(b"\x00") if a]
+            for i, arg in enumerate(args):
+                if "lutris:rungame/" in arg:
+                    slug = arg.split("lutris:rungame/", 1)[1].strip().lower()
+                    if slug:
+                        slugs.add(slug)
+                elif arg.endswith("/lutris-wrapper") or arg == "lutris-wrapper":
+                    if i + 1 < len(args) and args[i + 1].strip():
+                        names.add(args[i + 1].strip().lower())
+            with open(f"/proc/{cur}/stat", "r") as f:
+                stat = f.read()
+            ppid = int(stat[stat.rfind(")") + 2:].split()[1])
+            if ppid <= 1 or ppid == cur:
+                break
+            cur = ppid
+        except Exception:
+            break
+    return slugs, names
+
 def find_active_game():
     try:
         p = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=2)
@@ -55,6 +89,15 @@ def find_active_game():
 
         if c_class in IGNORED_CLASSES:
             continue
+
+        # 0. Exact Lutris process-tree match (handles emulators, mods, and custom window titles)
+        lutris_slugs, lutris_names = get_lutris_game_hints(c.get("pid"))
+        if lutris_slugs or lutris_names:
+            for g in games:
+                g_id = str(g.get("id", "")).strip().lower()
+                g_name = g.get("name", "").strip().lower()
+                if any(g_id == f"lutris-{slug}" for slug in lutris_slugs) or g_name in lutris_names:
+                    return g, c
             
         for g in games:
             g_name = g.get("name", "").strip().lower()
@@ -69,10 +112,15 @@ def find_active_game():
             if g_name == c_title or g_name == c_class:
                 return g, c
 
-            # 3. Whole game title found inside window title
+            # 3. Whole game title found inside window title (also try without edition suffixes like Remake/HD)
             pattern = r'\b' + re.escape(g_name) + r'\b'
             if re.search(pattern, c_title):
                 return g, c
+
+            base_name = EDITION_SUFFIX_RE.sub("", g_name).strip()
+            if len(base_name) >= 4 and base_name != g_name:
+                if re.search(r'\b' + re.escape(base_name) + r'\b', c_title):
+                    return g, c
                 
             # 4. If class contains the full game name (e.g. custom launcher classes)
             if len(g_name) >= 4 and g_name in c_class:
