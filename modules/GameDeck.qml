@@ -5,9 +5,6 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
-import Caelestia.Config
-import qs.components
-import qs.services
 
 Item {
     id: root
@@ -17,6 +14,8 @@ Item {
     property bool gameActive: false
     property bool isMinimized: false
     property bool isClosed: false
+    property bool enableAnimations: false // Disabled by default to prevent continuous compositor redraws while gaming
+    property string brightnessScript: ""  // Optional shell script path taking "max" | "restore"
     property string currentGameId: ""
 
     property string gameName: ""
@@ -75,16 +74,18 @@ Item {
         }
     }
 
-    // 3-Zone Ambient LED Light Colors (Sampled from HDMI-A-1)
+    // 3-Zone Ambient LED Light Colors (Sampled from Cover Perimeter)
     property color ambientLeft: "#4457af"
     property color ambientCenter: "#4457af"
     property color ambientRight: "#465daf"
 
-    // Auto-brightness controller: triggers maximum hardware brightness when deck is active
+    // Optional auto-brightness controller hook
     readonly property bool isDeckActive: root.gameActive && !root.isClosed && !root.isMinimized
     onIsDeckActiveChanged: {
-        const action = root.isDeckActive ? "max" : "restore";
-        Quickshell.execDetached(["sh", `${Quickshell.shellDir}/scripts/arzopa_brightness.sh`, action]);
+        if (root.brightnessScript) {
+            const action = root.isDeckActive ? "max" : "restore";
+            Quickshell.execDetached(["sh", root.brightnessScript, action]);
+        }
     }
 
     anchors.fill: parent
@@ -138,8 +139,9 @@ Item {
                             root.isMinimized = false;
                             root.isClosed = false;
                             root.sessionSeconds = data.sessionSeconds ?? 0;
-                        } else {
-                            if (data.sessionSeconds !== undefined) {
+                        } else if (data.sessionSeconds !== undefined && data.sessionSeconds > 0) {
+                            // Only re-sync on large drift (>2s) so the 1s QML chronometer never jumps backwards
+                            if (Math.abs(data.sessionSeconds - root.sessionSeconds) > 2) {
                                 root.sessionSeconds = data.sessionSeconds;
                             }
                         }
@@ -252,15 +254,17 @@ Item {
             RowLayout {
                 spacing: 10
 
-                // Live dot indicator
+                // Live dot indicator (static by default to avoid continuous GPU redraws while gaming)
                 Rectangle {
                     width: 8
                     height: 8
                     radius: 4
                     color: "#22c55e"
+                    opacity: 0.95
 
                     SequentialAnimation on opacity {
                         loops: Animation.Infinite
+                        running: root.enableAnimations && root.gameActive && !root.isClosed
                         NumberAnimation { from: 0.4; to: 1.0; duration: 1200; easing.type: Easing.InOutQuad }
                         NumberAnimation { from: 1.0; to: 0.4; duration: 1200; easing.type: Easing.InOutQuad }
                     }
@@ -360,10 +364,12 @@ Item {
                     height: heroCard.height + 300
                     z: 0
 
-                    // Organic breathing pulse
+                    // Static ambient backlight by default (avoids continuous compositor redraws while gaming)
+                    opacity: 0.85
+
                     SequentialAnimation on opacity {
                         loops: Animation.Infinite
-                        running: root.gameActive && !root.isClosed
+                        running: root.enableAnimations && root.gameActive && !root.isClosed
                         NumberAnimation { from: 0.55; to: 1.0; duration: 2400; easing.type: Easing.InOutSine }
                         NumberAnimation { from: 1.0; to: 0.55; duration: 2400; easing.type: Easing.InOutSine }
                     }

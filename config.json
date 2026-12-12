@@ -1,6 +1,7 @@
 {
   "target_screen": "auto",
-  "screen_filter": ["DP-3", "arzopa"],
+  "screen_filter": [],
+  "enable_animations": false,
   "telemetry": {
     "poll_interval_sec": 1.2,
     "game_check_interval_sec": 2.0,

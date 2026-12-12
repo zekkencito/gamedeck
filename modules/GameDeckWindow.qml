@@ -8,14 +8,24 @@ import Quickshell.Io
 Variants {
     id: windowVariants
 
-    // Screen selection: checks config.json if present, otherwise auto-detects secondary/portrait monitor
+    // Optional explicit monitor name or model filter (e.g. ["DP-3", "arzopa"]). Leave empty for auto-detection.
+    property var screenFilter: []
+
+    // Screen selection: matches screenFilter if set, otherwise auto-detects a portrait or secondary monitor
     model: {
         const screens = Quickshell.screens;
-        if (screens.length === 1) return screens;
-        // Prioritize explicit names or secondary vertical / DP monitors
-        const target = screens.filter(s => s.name === "DP-3" || (s.model && s.model.toLowerCase().includes("arzopa")));
-        if (target.length > 0) return target;
-        // Fallback: any screen that is portrait or secondary
+        if (screens.length <= 1) return screens;
+        if (screenFilter.length > 0) {
+            const filters = screenFilter.map(f => String(f).toLowerCase());
+            const target = screens.filter(s =>
+                filters.some(f =>
+                    (s.name && s.name.toLowerCase() === f) ||
+                    (s.model && s.model.toLowerCase().includes(f))
+                )
+            );
+            if (target.length > 0) return target;
+        }
+        // Fallback: prefer any portrait monitor, otherwise the last secondary screen
         const portrait = screens.filter(s => s.height > s.width);
         if (portrait.length > 0) return portrait;
         return [screens[screens.length - 1]];

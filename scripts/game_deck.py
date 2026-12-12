@@ -7,9 +7,10 @@ import os
 import sys
 import re
 
-GAMES_CACHE_PATH = "/home/renzo/.config/quickshell/caelestia/scripts/games.py"
-OUTPUT_STATE_PATH = "/tmp/caelestia_gamedeck.json"
-SESSION_TRACK_PATH = "/tmp/caelestia_gamedeck_session.json"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+GAMES_CACHE_PATH = os.path.join(SCRIPT_DIR, "games.py")
+OUTPUT_STATE_PATH = "/tmp/gamedeck_state.json"
+SESSION_TRACK_PATH = "/tmp/gamedeck_session.json"
 
 cached_games = []
 last_games_load = 0
@@ -418,11 +419,11 @@ def update_telemetry():
         fps = mhud.get("fps")
         frametime = mhud.get("frametime")
         has_mangohud = True
-        if mhud.get("gpuWatts", 0) > 0:
+        if gpu_watts <= 0 and mhud.get("gpuWatts", 0) > 0:
             gpu_watts = mhud["gpuWatts"]
         if mhud.get("cpuWatts", 0) > 0:
             cpu_watts = mhud["cpuWatts"]
-        if mhud.get("vramUsed", 0) > 0:
+        if vram_used <= 0 and mhud.get("vramUsed", 0) > 0:
             vram_used = mhud["vramUsed"]
 
     total_watts = round(gpu_watts + cpu_watts, 1)

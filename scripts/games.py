@@ -249,7 +249,7 @@ def _heroic_installed(rel_path):
 
 # Quiver
 QUIVER_CONFIG = os.path.join(HOME, ".local/share/com.quiverlauncher.app")
-PORTS_DIR = os.path.join(HOME, "Disco Games/Games/Ports")
+PORTS_DIR = os.environ.get("GAMEDECK_PORTS_DIR", os.path.join(HOME, "Games/Ports"))
 
 
 def read_quiver():
